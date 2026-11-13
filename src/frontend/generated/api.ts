@@ -981,11 +981,16 @@ export interface IOIProblemEntity {
 
 export interface ExternalTeamViewSettings {
   teamId?: TeamId | null;
-  mediaTypes?: TeamMediaType[];
+  mediaTypes?: (TeamMediaType | null)[];
   showTaskStatus?: boolean;
   showAchievement?: boolean;
   showTimeLine?: boolean;
   position?: TeamViewPosition;
+}
+
+export interface TeamViewPositionState {
+  settings: ExternalTeamViewSettings;
+  shown: boolean;
 }
 
 export type ObjectSettings = any;
