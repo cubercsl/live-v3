@@ -21,7 +21,8 @@ class Controllers(scope: CoroutineScope): CoroutineScope by scope {
     val ticker = scope.SingleWidgetController(TickerSettings(), WidgetManager, showOrderCounter, ::TickerWidget)
     val scoreboard = scope.SingleWidgetController(ScoreboardSettings(), WidgetManager, showOrderCounter, ::ScoreboardWidget)
     val fullScreenClock = scope.SingleWidgetController(FullScreenClockSettings(), WidgetManager, showOrderCounter, ::FullScreenClockWidget)
-    private val teamViews = TeamViewPosition.entries.associateWith { TeamViewController(WidgetManager, scope, showOrderCounter, it) }
+    val teamViewComponents = TeamViewComponents(Config.cdsSettings.configDirectory.resolve("team-view-components.json"))
+    private val teamViews = TeamViewPosition.entries.associateWith { TeamViewController(WidgetManager, scope, showOrderCounter, it, teamViewComponents.entries) }
     fun teamView(position: TeamViewPosition): TeamViewController = teamViews[position]!!
 
     val locator = LocatorWidgetController(WidgetManager, scope, showOrderCounter)

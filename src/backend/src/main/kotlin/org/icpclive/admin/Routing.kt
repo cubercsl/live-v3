@@ -8,9 +8,11 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.cio.*
 import io.ktor.utils.io.*
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
 import org.icpclive.Config
+import org.icpclive.api.TeamViewComponent
 import org.icpclive.api.TeamViewPosition
 import org.icpclive.api.TeamViewPositionState
 import org.icpclive.api.WidgetUsageStatisticsEntry
@@ -20,6 +22,9 @@ import org.icpclive.data.*
 import org.icpclive.server.ApiActionException
 import org.icpclive.server.adminApiAction
 import org.icpclive.server.configureDefaultConfigRouting
+
+@Serializable
+private data class OrderingTarget(val neighborId: String)
 
 context(controllers: Controllers)
 fun Route.configureAdminApiRouting() {
@@ -31,6 +36,45 @@ fun Route.configureAdminApiRouting() {
             setupController(controllers.scoreboard)
             get("/regions") {
                 call.respond(getRegions())
+            }
+        }
+        route("/teamViewComponents") {
+            get { call.respond(controllers.teamViewComponents.entries.value) }
+            delete("/{id}") {
+                call.adminApiAction { controllers.teamViewComponents.remove(call.parameters["id"]!!) }
+            }
+            fun validateChange(change: () -> Unit) {
+                try {
+                    change()
+                } catch (e: IllegalArgumentException) {
+                    throw ApiActionException(e.message ?: "Invalid component catalog", e)
+                }
+            }
+            post {
+                call.adminApiAction {
+                    val entries = call.safeReceive<List<TeamViewComponent>>()
+                    validateChange { controllers.teamViewComponents.save(entries) }
+                }
+            }
+            post("/add") {
+                call.adminApiAction {
+                    val component = call.safeReceive<TeamViewComponent>()
+                    validateChange { controllers.teamViewComponents.add(component) }
+                }
+            }
+            put("/{id}") {
+                call.adminApiAction {
+                    val component = call.safeReceive<TeamViewComponent>()
+                    validateChange { controllers.teamViewComponents.edit(call.parameters["id"]!!, component) }
+                }
+            }
+            for (placement in listOf("before", "after")) {
+                put("/{id}/$placement") {
+                    call.adminApiAction {
+                        val neighbor = call.safeReceive<OrderingTarget>().neighborId
+                        validateChange { controllers.teamViewComponents.move(call.parameters["id"]!!, neighbor, placement == "after") }
+                    }
+                }
             }
         }
         fun Route.setupTeamViews(name: String, vararg positions: TeamViewPosition) {

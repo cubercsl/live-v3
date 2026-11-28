@@ -13,6 +13,7 @@ class TeamViewController(
     scope: CoroutineScope,
     showOrderCounter: ShowOrderCounter,
     val position: TeamViewPosition,
+    private val components: StateFlow<List<TeamViewComponent>>,
 ) : SingleWidgetController<ExternalTeamViewSettings, TeamViewWidget>(
     ExternalTeamViewSettings(), manager, scope, showOrderCounter
 ) {
@@ -28,7 +29,12 @@ class TeamViewController(
         } else {
             flowOf(settings)
         }
-        return DataBus.currentContestInfoFlow().combine(processedSettingsFlow) { contestInfo, settings ->
+        val layout = when (position) {
+            TeamViewPosition.SINGLE -> "single"
+            TeamViewPosition.PVP_TOP, TeamViewPosition.PVP_BOTTOM -> "pvp"
+            else -> "split"
+        }
+        return combine(DataBus.currentContestInfoFlow(), processedSettingsFlow, components) { contestInfo, settings, catalog ->
             val teamInfo = contestInfo.teams[settings.teamId] ?: return@combine null
             val content = settings.mediaTypes.map { teamInfo.medias[it].orEmpty() }
 
@@ -44,7 +50,10 @@ class TeamViewController(
                     settings.showTaskStatus,
                     achievement,
                     settings.showTimeLine,
-                    position
+                    position,
+                    catalog.filter { it.id in settings.enabledComponentIds }.mapNotNull { component ->
+                        component.layouts[layout]?.let { PlacedTeamViewComponent(component.id, component.name, component.url, it) }
+                    }
                 )
             )
         }.filterNotNull()

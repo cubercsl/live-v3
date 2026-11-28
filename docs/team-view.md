@@ -1,6 +1,6 @@
 # Team View controls
 
-Team View has independent Single, PvP, and SplitScreen layouts. Each position saves its team, main and additional media, task-information visibility, achievements, timeline, and display state. Selecting another layout changes the editing target; it does not hide or show any layout.
+Team View has independent Single, PvP, and SplitScreen layouts. Each position saves its team, main and additional media, task-information visibility, achievements, timeline, enabled extra components, and display state. Selecting another layout changes the editing target; it does not hide or show any layout.
 
 ## Studio toggle
 
@@ -22,6 +22,16 @@ Single and SplitScreen remain unchanged. A hidden position stays hidden unless i
 
 Turning Studio off retains unapplied drafts without publishing them. Immediate edits use the confirmed server state. Enable Studio again to continue editing the retained snapshot or discard it. Discard only affects unapplied changes; it does not undo a successful Apply.
 
+## Extra components
+
+In the target position’s **Settings**, click **+** to add a webpage or **Edit** beside a component to change it. The editor uses a fixed 1920 × 1080 program canvas scaled to the window. Selecting a position displays its actual configured origin and dimensions within that canvas. X and Y are measured in program pixels from the top-left of the full output. Width and height are also in program pixels. Drag or resize the selected rectangle, or enter its coordinates directly. Other components appear as placement references. Editing works before teams, streams or component webpages are available.
+
+Each layout has its own rectangle. PvP positions share their layout, as do the four SplitScreen positions. The catalog stores rectangles in position-relative percentages so that changing positions projects the same placement into the selected slot. **Use in this layout** controls availability. Move a component up or down from its Settings row to change the stacking order. Later entries draw above earlier ones. **Delete** opens a confirmation naming the component. Confirming removes it from all layouts, including positions already on air. Cancel keeps it in the catalog.
+
+**Save** publishes changes to the edited component, including placement changes for that webpage while it is on air. **Cancel** discards the editor's changes. A new component starts off in every position. In **Settings**, extra components appear below the divider. Click **Show** or **Hide** beside the component name. The selection follows the target position through team changes and uses the same immediate or Studio controls as the other settings. The existing Timeline switch continues to control the built-in timeline and its keyboard history graph.
+
+A component may be an HTTP(S) page or a file in the contest media directory. For example, placing a page at `media/widgets/kpm/index.html` makes it available at `/media/widgets/kpm/index.html`. The host supplies the actual team and position as query parameters, preserving other parameters. A page at `/media/widgets/kpm/index.html?theme=dark` receives a URL such as `/media/widgets/kpm/index.html?theme=dark&teamId=259&position=PVP_TOP`. Automode supplies the selected team's ID. The page draws its own content and obtains its own data. A transparent body lets video show through the component. Pages run inside script-enabled sandboxed frames with an opaque origin. Data services must support requests from that environment, and remote pages must permit embedding.
+
 ## Selection, persistence, and failures
 
 The permanent team list is searchable and includes Automode. Each layout remembers its target position. Single targets its only position; PvP initially targets Top and SplitScreen initially targets Top left. Main media takes priority: selecting the current additional media as main clears additional to **empty** in the same update. The additional picker disables the selected main type; both pickers disable unavailable media and allow **empty**. To swap screen + camera to camera + screen, select camera as main, then screen as additional. With Studio on, these intermediate edits stay local until Apply.
@@ -38,7 +48,7 @@ Switching teams preloads the new team and fades the whole position. Returning to
 
 For the same team, changed main, additional, and achievement media preload while the current output continues playing. Changed media within one position wait for each other, then crossfade together using `TEAM_VIEW_APPEAR_TIME`. Only changed regions fade. Unchanged players retain their DOM instances, connections, and playback progress. Swapping main and additional media prepares a replacement for each region.
 
-Adding media fades it in; removing it fades it out. Empty media does not require loading. Layout changes and information switches accompanying a media replacement are presented when its transition starts. Information-only edits apply without restarting media.
+Adding media fades it in; removing it fades it out. Empty media does not require loading. Layout changes and information switches accompanying a media replacement are presented when its transition starts. Name, ranking and submissions fade in and out in all three layouts. The timeline and its background fade together in Single and the timeline fades in PvP. In Single, the additional video and its adjacent team information move continuously as the timeline opens or closes. The camera resizes along the same transition when the layout requires it. Both controls use `TEAM_VIEW_APPEAR_TIME`. Hiding releases the information panel after the fade, and reversing the change during a fade keeps the panel mounted. Information-only edits preserve media playback.
 
 Pending replacements are muted. Audio switches from outgoing to incoming players when the fade begins. Initial media stays muted until the position is ready to appear. Once a fade completes, outgoing players are released.
 
@@ -67,4 +77,19 @@ The complete body and exact position-key set are validated before any controller
 
 Existing endpoints retain their behavior. Posting settings to `/api/admin/<group>/<position>` preserves visibility. Per-position and group `/show` and `/hide` change visibility only. `/show_with_settings` saves settings and shows its position or complete group.
 
-The server's persistent format is unchanged. Studio uses a separate tab-local storage key from the former preparation interface. Refresh admin and OBS browser pages after updating the JAR. The [development guide](development.md) includes a local preview with sample videos, synchronized controls and Program output, and regression tests.
+The contest directory stores the ordered catalog in `team-view-components.json`. `GET /api/admin/teamViewComponents` returns the array, initially empty. POST to the same endpoint replaces it after validation. Under the same endpoint, POST to `/add` creates one entry, PUT to `/{id}` edits one entry, and DELETE at `/{id}` removes it. PUT to `/{id}/before` or `/{id}/after` moves the entry relative to the entry identified by the JSON field `neighborId`. For example:
+
+```json
+[
+  {
+    "id": "kpm",
+    "name": "KPM",
+    "url": "/media/widgets/kpm/index.html",
+    "layouts": { "single": { "x": 3, "y": 28, "width": 17, "height": 8 } }
+  }
+]
+```
+
+Position settings store selected IDs in `enabledComponentIds`, defaulting to an empty list. A position renders only selected catalog entries with a rectangle for its layout. Removing a definition removes it from output, including when a previously saved Studio draft refers to its ID.
+
+Studio uses a separate tab-local storage key from the former preparation interface. Refresh admin and OBS browser pages after updating the JAR. The [development guide](development.md) includes a local preview with sample videos, synchronized controls and Program output, and regression tests.

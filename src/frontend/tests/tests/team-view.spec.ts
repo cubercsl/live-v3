@@ -199,7 +199,9 @@ const test = base.extend<{ app: App }>({
                 adminSocket?.send(path);
                 return;
             }
-            if (path.endsWith("/teams")) {
+            if (group === "teamViewComponents") {
+                await route.fulfill({ json: [] });
+            } else if (path.endsWith("/teams")) {
                 if (app.teamsGate) await app.teamsGate;
                 await route.fulfill({ json: teams });
             } else if (path.endsWith("/usage_stats")) {
@@ -897,6 +899,47 @@ for (const [position, location] of [
     ["PVP_TOP", "teamViewPvpTop"],
     ["TOP_LEFT", "teamViewTopLeft"],
 ]) {
+    test(`fades same-team information in and out in ${position}`, async ({
+        page,
+        app,
+    }) => {
+        await page.goto(app.url + "/overlay?noStatus");
+        await expect.poll(() => Boolean(app.overlaySocket)).toBe(true);
+        const display = (visible: boolean) =>
+            showWidget(app, {
+                ...widget("A", camera, {
+                    position,
+                    showTaskStatus: visible,
+                    showTimeLine: visible,
+                }),
+                widgetLocationId: location,
+            });
+        display(false);
+        const player = await page
+            .locator(`img[src='${camera.url}']`)
+            .elementHandle();
+        const panels = page.locator("[data-team-view-info]");
+        const count = position === "TOP_LEFT" ? 1 : 2;
+        const fading = () =>
+            panels.evaluateAll(
+                (nodes) =>
+                    nodes
+                        .map((node) => Number(getComputedStyle(node).opacity))
+                        .filter((o) => o > 0 && o < 1).length,
+            );
+        display(true);
+        await expect.poll(fading).toBe(count);
+        await expect(panels.first()).toHaveCSS("opacity", "1");
+        display(false);
+        await expect.poll(fading).toBe(count);
+        display(true);
+        await expect(panels.first()).toHaveCSS("opacity", "1");
+        await expect(panels).toHaveCount(count);
+        display(false);
+        await expect(panels).toHaveCount(0);
+        expect(await player.evaluate((node) => node.isConnected)).toBe(true);
+    });
+
     test(`coordinates changed media readiness and fade in ${position}`, async ({
         page,
         app,
@@ -980,6 +1023,93 @@ test("same-team loading reuses its candidate and ignores replaced candidates", a
     ).toBe(true);
     await expect(region(page, "primary").locator("img")).toHaveCount(1);
 });
+
+for (const [width, height] of [
+    [1488, 984],
+    [1280, 720],
+]) {
+    test(`Single timeline moves the playing camera continuously at ${width}×${height}`, async ({
+        page,
+        app,
+    }) => {
+        const clip = await readFile(
+            join(frontend, "tests/tests/fixtures/reaction.webm"),
+        );
+        await page.route("**/camera.webm", (route) =>
+            route.fulfill({ contentType: "video/webm", body: clip }),
+        );
+        const secondary = [{ type: "Video", url: app.url + "/camera.webm" }];
+        const display = (showTimeLine: boolean) =>
+            showWidget(
+                app,
+                widget("A", screen, {
+                    secondary,
+                    showTimeLine,
+                    showTaskStatus: true,
+                }),
+            );
+        const config = {
+            WIDGET_POSITIONS: {
+                teamViewSingle: { sizeX: width, sizeY: height },
+            },
+        };
+        await page.goto(
+            app.url +
+                "/overlay?noStatus&forceVisualConfig=" +
+                encodeURIComponent(JSON.stringify(config)),
+        );
+        await expect.poll(() => Boolean(app.overlaySocket)).toBe(true);
+        display(false);
+        const cameraRegion = region(page, "secondary");
+        const video = await cameraRegion.locator("video").elementHandle();
+        await expect
+            .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+            .toBeGreaterThan(0);
+        const initial = await cameraRegion.boundingBox();
+        const footer = height - (width * 9) / 16;
+        const distance = footer > 0 ? footer : initial.height / 2;
+        const timeline = page.locator('[data-team-view-info="timeline"]');
+        const midpoints = async () => {
+            const box = await cameraRegion.boundingBox();
+            const opacity = await timeline.evaluateAll((nodes) =>
+                nodes.length ? Number(getComputedStyle(nodes[0]).opacity) : 0,
+            );
+            return (
+                box.y > initial.y + 1 &&
+                box.y < initial.y + distance - 1 &&
+                opacity > 0 &&
+                opacity < 1
+            );
+        };
+        display(true);
+        await expect.poll(midpoints).toBe(true);
+        display(false);
+        await expect.poll(() => cameraRegion.boundingBox()).toEqual(initial);
+        display(true);
+        await expect
+            .poll(() =>
+                cameraRegion
+                    .boundingBox()
+                    .then((b) => Math.round(b.y - initial.y)),
+            )
+            .toBe(Math.round(distance));
+        await expect(timeline).toHaveCSS("opacity", "1");
+        await expect
+            .poll(() =>
+                cameraRegion.boundingBox().then((b) => Math.round(b.height)),
+            )
+            .toBe(Math.round(distance + footer));
+        display(false);
+        await expect.poll(midpoints).toBe(true);
+        await expect.poll(() => cameraRegion.boundingBox()).toEqual(initial);
+        await expect(timeline).toHaveCount(0);
+        expect(
+            await video.evaluate(
+                (v: HTMLVideoElement) => v.isConnected && !v.paused,
+            ),
+        ).toBe(true);
+    });
+}
 
 test("failed secondary preserves live media and its layout until discarded", async ({
     page,
@@ -1447,4 +1577,64 @@ test("pending team switches keep unrelated controls visually stable", async ({
             .getByRole("button", { name: "Target Single", exact: true })
             .locator(".MuiTouchRipple-root"),
     ).toHaveCount(0);
+});
+
+test("can place and save an offline webpage before teams load", async ({
+    page,
+    app,
+}) => {
+    let release: () => void;
+    app.teamsGate = new Promise((resolve) => {
+        release = resolve;
+    });
+    const mediaRequests: string[] = [];
+    await page.route("**/api/overlay/visualConfig.json", (route) =>
+        route.fulfill({
+            json: {
+                "WIDGET_POSITIONS.teamViewPvpBottom": {
+                    positionX: 120,
+                    positionY: 400,
+                    sizeX: 1000,
+                    sizeY: 400,
+                },
+            },
+        }),
+    );
+    await page.route("**/offline-card.html*", (route) => {
+        mediaRequests.push(route.request().url());
+        return route.abort();
+    });
+    try {
+        await page.goto(app.url + "/admin/teamview");
+        await expect(page.getByText("Loading team views…")).toBeVisible();
+        await page.getByRole("button", { name: "Add component" }).click();
+        const editor = page.getByRole("dialog");
+        await editor.getByLabel("Name", { exact: true }).fill("Keyboard");
+        await editor.getByLabel("Webpage URL").fill("/media/offline-card.html");
+        await expect(
+            editor
+                .getByRole("group", { name: "Layout canvas" })
+                .getByText("Keyboard"),
+        ).toBeVisible();
+        await editor.getByLabel("Canvas position").selectOption("PVP_BOTTOM");
+        await editor.getByLabel("Use in this layout").check();
+        await expect(editor.getByLabel("x (px)", { exact: true })).toHaveValue(
+            "150",
+        );
+        await editor.getByLabel("x (px)", { exact: true }).fill("220");
+        await editor.getByLabel("width (px)", { exact: true }).fill("200");
+        await editor.getByRole("button", { name: "Save" }).click();
+        await expect(editor).toHaveCount(0);
+        expect(app.requests.at(-1)).toMatchObject({
+            path: "/api/admin/teamViewComponents/add",
+            body: {
+                name: "Keyboard",
+                url: "/media/offline-card.html",
+                layouts: { single: { width: 17 }, pvp: { x: 10, width: 20 } },
+            },
+        });
+        expect(mediaRequests).toEqual([]);
+    } finally {
+        release();
+    }
 });
