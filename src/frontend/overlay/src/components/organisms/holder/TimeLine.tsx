@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { type CSSProperties, useEffect, useState, useRef } from "react";
 import styled from "styled-components";
 import { useAppSelector } from "@/redux/hooks";
 import c from "@/config";
@@ -58,6 +58,7 @@ interface ProblemProps {
 }
 
 interface TimeLineBackgroundProps {
+    style?: CSSProperties;
     teamId: TeamId;
     classname?: string | null;
 }
@@ -189,7 +190,7 @@ const TimeBorder = styled.div<TimeBorderProps>`
 const TimelineBackground = styled.div<{ color: string }>`
     background-color: ${(props) => props.color};
     grid-column: 2 / 2;
-    grid-row: 4 / 4;
+    grid-row: timeline-start / -1;
     border-bottom-right-radius: ${c.GLOBAL_BORDER_RADIUS}px;
 `;
 
@@ -412,6 +413,7 @@ function Problem({
 export function TimeLineBackground({
     teamId,
     classname = null,
+    style,
 }: TimeLineBackgroundProps) {
     const teamData = useAppSelector(
         (state) => state.contestInfo.info?.teamsId[teamId],
@@ -419,6 +421,7 @@ export function TimeLineBackground({
 
     return (
         <TimelineBackground
+            style={style}
             className={classname ?? undefined}
             color={teamData?.color ?? c.CONTEST_COLOR}
         />

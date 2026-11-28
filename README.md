@@ -33,7 +33,7 @@ Welcome to the ICPC Live Source Code Repository.
 
   NOTE: use can set parameter `teamMediaAudio=false`, to mute team media audio
 
-* Use the [admin interface](http://localhost:8080/admin) to control the overlay. Team View has independent Single, PvP, and SplitScreen layouts. Enable **Studio** to edit teams, media, information switches, and visibility locally; **Apply** submits the whole layout and **Discard changes** restores confirmed state. With Studio off, edits take effect immediately. Same-team media changes preload and crossfade only the changed regions. See the [Team View guide](docs/team-view.md).
+* Use the [admin interface](http://localhost:8080/admin) to control the overlay. Team View has independent Single, PvP, and SplitScreen layouts. Enable **Studio** to edit teams, media, information switches, and visibility locally; **Apply** submits the whole layout and **Discard changes** restores confirmed state. With Studio off, edits take effect immediately. In the position’s **Settings**, use **+** to add a contest webpage. The row arrows set stacking order, **Edit** opens the component on the program canvas, **Delete** asks for confirmation, and **Show/Hide** controls the current position. Same-team media changes preload and crossfade only the changed regions. See the [Team View guide](docs/team-view.md).
 * Check general broadcast production [schema](https://docs.google.com/document/d/1JcOhmkvbRtG3MLLYUpzVBMqiQOoNpamOz-MvppCgcYk) for other details of typical setup
 * Check [emulation mode](https://github.com/icpc/live-v3/blob/main/docs/emulation.md) part of development doc for testing your setup before the contest started.
 * Check [troubleshooting guide](docs/troubleshooting.md) is something looks wrong.

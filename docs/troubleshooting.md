@@ -18,6 +18,8 @@ Drafts survive navigation, refresh, layout changes, and disabling Studio. Enable
 
 If Apply succeeds but the old media remains visible, inspect the overlay browser console and the replacement stream. Changed media within a position wait for one another before fading. Loading failures retain the previous output. Same-team information-only changes preserve existing players. Hiding releases players; showing reconnects streams and may select a different Automode team.
 
+If an extra webpage is missing, check **Use in this layout** in the component editor, then click **Show** beside its name in the target position’s Settings. Inspect the webpage request in the overlay browser for framing or data-source errors. Its network and loading state are independent of the built-in media.
+
 After updating the JAR, refresh the admin page and OBS browser source. Compare `/api/admin/<group>/` and the matching `config/presets/` files with browser requests when diagnosing state mismatches. Apply confirms server configuration, while actual playback depends on media readiness. See the [Team View guide](team-view.md) for transition and API behavior.
 
 ## Video playback

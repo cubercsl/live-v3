@@ -1,3 +1,4 @@
+import { programSize } from "@shared/visualConfig";
 import React from "react";
 import { useTransition } from "react-transition-state";
 import styled, { Keyframes, keyframes } from "styled-components";
@@ -75,8 +76,8 @@ const WidgetWrap = styled.div.attrs<WidgetWrapProps>(
 `;
 
 const MainLayoutWrap = styled.div`
-    width: 1920px;
-    height: 1080px;
+    width: ${programSize.width}px;
+    height: ${programSize.height}px;
     background: ${DEBUG ? `url(${bg})` : undefined};
 `;
 

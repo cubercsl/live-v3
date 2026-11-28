@@ -24,6 +24,7 @@ val generateApiTypeScript = tasks.register<TsInterfaceGeneratorTask>("generateAp
         "org.icpclive.api.SolutionsStatistic",
         "org.icpclive.api.ExternalTeamViewSettings",
         "org.icpclive.api.TeamViewPositionState",
+        "org.icpclive.api.TeamViewComponent",
         "org.icpclive.api.ObjectSettings",
         "org.icpclive.api.WidgetUsageStatistics",
         "org.icpclive.api.TimeLineRunInfo",

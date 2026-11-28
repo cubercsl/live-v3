@@ -72,6 +72,13 @@ const server = createServer(async (req, res) => {
             send(req, res, Buffer.from(previewShell), mime[".html"]);
             return;
         }
+        if (path === "/media/widgets/kpm/index.html") {
+            const card = await readFile(
+                new URL("./preview/kpm.html", import.meta.url),
+            );
+            send(req, res, card, mime[".html"]);
+            return;
+        }
         let directory: string, relative: string;
         if (path.startsWith(`${media.url}/`)) {
             directory = media.directory;

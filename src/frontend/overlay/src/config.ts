@@ -1,7 +1,12 @@
 import { setFavicon } from "@shared/setFavicon";
 import { isShouldUseDarkColor } from "@/utils/colors";
 import { faviconTemplate } from "@/consts";
-import { LocationRectangle } from "@/utils/location-rectangle";
+import {
+    Location,
+    teamViewPositions,
+    expandDots,
+    isObject,
+} from "@shared/visualConfig";
 import type { OverlayConfig, OverlayConfigOverride } from "./config.interface";
 import { AwardEffect } from "@/utils/awards";
 
@@ -24,19 +29,6 @@ const visualConfig =
         .catch((e) => console.error("failed to load visual config: " + e))) ??
     {};
 
-function Location(
-    positionX: number,
-    positionY: number,
-    sizeX: number,
-    sizeY: number,
-): LocationRectangle {
-    return {
-        positionX: positionX,
-        positionY: positionY,
-        sizeX: sizeX,
-        sizeY: sizeY,
-    };
-}
 function getDefaultConfig(): EvaluatableTo<OverlayConfig> {
     return {
         CONTEST_COLOR: "#4C83C3",
@@ -450,23 +442,7 @@ function getDefaultConfig(): EvaluatableTo<OverlayConfig> {
             ticker: Location(16, 1016, 1888, 48),
             fullScreenClock: Location(16, 16, 1488, 984),
             teamLocator: Location(0, 0, 1920, 1080),
-            teamViewSingle: Location(16, 16, 1488, 984),
-            teamViewPvpTop: Location(16, 16, 1488, 984 / 2 + 16),
-            teamViewPvpBottom: Location(
-                16,
-                16 + 984 / 2 - 16,
-                1488,
-                984 / 2 + 16,
-            ),
-            teamViewTopLeft: Location(16, 16, 1488 / 2, 837 / 2),
-            teamViewTopRight: Location(16 + 1488 / 2, 16, 1488 / 2, 837 / 2),
-            teamViewBottomLeft: Location(16, 16 + 837 / 2, 1488 / 2, 837 / 2),
-            teamViewBottomRight: Location(
-                16 + 1488 / 2,
-                16 + 837 / 2,
-                1488 / 2,
-                837 / 2,
-            ),
+            ...teamViewPositions,
         },
         ADMIN_HIDE_CONTROL: [],
         ADMIN_HIDE_MENU: [],
@@ -478,10 +454,6 @@ const defaultConfig = getDefaultConfig();
 type EvaluatableTo<T> = {
     [K in keyof T]: T[K] | ((T) => T[K]);
 };
-
-function isObject(value): boolean {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 // Overrides are applied in order, the last one defining a key wins.
 function merge<T>(defaultConfig: EvaluatableTo<T>, ...overrides: object[]): T {
@@ -509,28 +481,6 @@ function merge<T>(defaultConfig: EvaluatableTo<T>, ...overrides: object[]): T {
         }
     }
     return result as T;
-}
-
-// Scene names are not split, so that they can't be mangled by the expansion.
-function expandDots(config, result = {}, splitKeys = true) {
-    for (const key in config) {
-        const value = config[key];
-        const parts = splitKeys ? key.split(".") : [key];
-        let current = result;
-        for (let i = 0; i < parts.length - 1; i++) {
-            if (!(parts[i] in current)) {
-                current[parts[i]] = {};
-            }
-            current = current[parts[i]];
-        }
-        const name = parts[parts.length - 1];
-        if (isObject(value)) {
-            current[name] = expandDots(value, current[name], name !== "SCENES");
-        } else {
-            current[name] = value;
-        }
-    }
-    return result;
 }
 
 // Every comma separated chain of the ?visualConfigScene= parameter is resolved to a list
