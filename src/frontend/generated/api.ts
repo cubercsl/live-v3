@@ -699,6 +699,7 @@ export interface OverlayTeamViewSettings {
   achievement: MediaType[];
   showTimeLine: boolean;
   position: TeamViewPosition;
+  extraComponents?: PlacedTeamViewComponent[];
 }
 
 export interface TickerSettings {
@@ -739,6 +740,20 @@ export interface TeamLocatorCircleSettings {
   y: number;
   radius: number;
   teamId: TeamId;
+}
+
+export interface PlacedTeamViewComponent {
+  id: string;
+  name: string;
+  url: string;
+  rect: ComponentRectangle;
+}
+
+export interface ComponentRectangle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export type QueueEvent =
@@ -984,11 +999,19 @@ export interface ExternalTeamViewSettings {
   showAchievement?: boolean;
   showTimeLine?: boolean;
   position?: TeamViewPosition;
+  enabledComponentIds?: string[];
 }
 
 export interface TeamViewPositionState {
   settings: ExternalTeamViewSettings;
   shown: boolean;
+}
+
+export interface TeamViewComponent {
+  id: string;
+  name: string;
+  url: string;
+  layouts: { [key: string]: ComponentRectangle };
 }
 
 export type ObjectSettings = any;

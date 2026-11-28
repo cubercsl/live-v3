@@ -2,13 +2,21 @@ import type { PreviewData } from "./team-view-data.ts";
 
 export const installTeamViewPreview = (fixture: PreviewData) => {
     const key = fixture.storageKey;
-    type State = { positions: PreviewData["defaults"]; action: string };
+    type State = {
+        positions: PreviewData["defaults"];
+        action: string;
+        components: PreviewData["components"];
+    };
     if (sessionStorage.getItem(key) === null) {
         sessionStorage.removeItem("teamView.studio");
         sessionStorage.removeItem("teamView.selection");
         sessionStorage.setItem(
             key,
-            JSON.stringify({ positions: fixture.defaults, action: "" }),
+            JSON.stringify({
+                positions: fixture.defaults,
+                components: fixture.components,
+                action: "",
+            }),
         );
     }
     const state = (): State => JSON.parse(sessionStorage.getItem(key)!);
@@ -50,6 +58,23 @@ export const installTeamViewPreview = (fixture: PreviewData) => {
                                 : [],
                             showTaskStatus: settings.showTaskStatus,
                             showTimeLine: settings.showTimeLine,
+                            extraComponents: state().components.flatMap(
+                                ({ id, name, url, layouts }) => {
+                                    const rect =
+                                        layouts[
+                                            position === "SINGLE"
+                                                ? "single"
+                                                : position.startsWith("PVP")
+                                                  ? "pvp"
+                                                  : "split"
+                                        ];
+                                    return settings.enabledComponentIds?.includes(
+                                        id,
+                                    ) && rect
+                                        ? [{ id, name, url, rect }]
+                                        : [];
+                                },
+                            ),
                             position,
                         },
                     },
@@ -143,6 +168,56 @@ export const installTeamViewPreview = (fixture: PreviewData) => {
                 CONTEST_COLOR: "#0a4497",
                 CONTEST_NAME: "Team View preview",
             });
+        if (scope === "admin" && group === "teamViewComponents") {
+            const next = state();
+            if (request.method === "GET") return response(next.components);
+            if (new URLSearchParams(location.search).has("failSaves"))
+                return response({ message: "Preview save failure" }, 500);
+            const id = decodeURIComponent(position);
+            if (request.method === "DELETE")
+                next.components = next.components.filter(
+                    (entry) => entry.id !== id,
+                );
+            else if (action === "before" || action === "after") {
+                const { neighborId: neighbor } = await request.json();
+                const moved = next.components.find((entry) => entry.id === id);
+                if (
+                    !moved ||
+                    id === neighbor ||
+                    !next.components.some((entry) => entry.id === neighbor)
+                )
+                    return response(
+                        { message: "Invalid ordering target" },
+                        400,
+                    );
+                next.components = next.components.filter(
+                    (entry) => entry !== moved,
+                );
+                next.components.splice(
+                    next.components.findIndex(
+                        (entry) => entry.id === neighbor,
+                    ) + Number(action === "after"),
+                    0,
+                    moved,
+                );
+            } else if (request.method === "PUT") {
+                const component = await request.json();
+                if (
+                    component.id !== id ||
+                    !next.components.some((entry) => entry.id === id)
+                )
+                    return response({ message: "Unknown component" }, 400);
+                next.components = next.components.map((entry) =>
+                    entry.id === id ? component : entry,
+                );
+            } else if (position === "add")
+                next.components.push(await request.json());
+            else next.components = await request.json();
+            next.action = path;
+            sessionStorage.setItem(key, JSON.stringify(next));
+            publish();
+            return response({ status: "ok" });
+        }
         if (scope !== "admin" || !(group in fixture.groups))
             return response(
                 {

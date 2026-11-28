@@ -4,6 +4,7 @@ import React, {
     useState,
     useCallback,
 } from "react";
+import { useTransitionState } from "react-transition-state";
 import styled, { Keyframes, keyframes } from "styled-components";
 import c from "../../../config";
 import { OverlayTeamViewSettings, TeamViewPosition, Widget } from "@shared/api";
@@ -18,6 +19,11 @@ import TimeLine, {
 import { ContestantViewCorner } from "@/components/molecules/info/ContestantViewCorner";
 import { ContestantViewLine } from "@/components/molecules/info/ContestantViewLine";
 import { LocationRectangle } from "@/utils/location-rectangle";
+
+import {
+    rectangleStyle,
+    componentFrameProps,
+} from "@shared/teamViewComponents";
 
 const slideIn = keyframes`
     from {
@@ -72,11 +78,7 @@ const PrimaryMediaWrapper = styled.div`
     overflow: hidden;
 `;
 
-interface AchievementWrapperProps {
-    showTimeline: boolean;
-}
-
-const AchievementWrapper = styled.div<AchievementWrapperProps>`
+const AchievementWrapper = styled.div`
     position: absolute;
     width: 100%;
     height: 100%;
@@ -84,53 +86,85 @@ const AchievementWrapper = styled.div<AchievementWrapperProps>`
     z-index: 2;
 `;
 
-const TeamViewGrid = styled.div<{ $secondaryY: number; $achievementY: number }>`
+const TeamViewGrid = styled.div<{
+    $secondaryY: number;
+    $achievementY: number;
+}>`
     width: 100%;
     height: 100%;
     display: grid;
     grid-template-columns: 1fr ${(props) =>
             ((props.$secondaryY * 2) / 9) * 16}px;
-    grid-template-rows: 1fr ${(props) => props.$secondaryY}px ${(props) =>
-            props.$secondaryY}px ${(props) => props.$achievementY}px;
+    grid-template-rows: 1fr [timeline-start] ${(p) => p.$achievementY}px;
     z-index: 3;
     border-radius: ${c.GLOBAL_BORDER_RADIUS};
 `;
 
-const SecondaryMediaWrapper = styled.div<{ withAchievement: boolean }>`
-    grid-column: 2 / 3;
-    grid-row-start: ${(props) => (props.withAchievement ? 3 : 2)};
-    grid-row-end: ${(props) => (props.withAchievement ? 5 : 4)};
-    overflow: hidden;
-    z-index: 3;
+const SingleSideColumn = styled.div`
+    grid-column: 2;
+    grid-row: 1 / -1;
+    position: relative;
 `;
 
-const TaskStatusWrapper = styled.div<{
-    withAchievement: boolean;
-    withSecondary: boolean;
-}>`
-    grid-column: 2 / 3;
-    grid-row-start: 1;
-    grid-row-end: ${(props) =>
-        props.withSecondary ? (props.withAchievement ? 3 : 2) : 4};
+const SingleSecondaryMedia = styled.div`
+    position: absolute;
+    width: 100%;
+    overflow: hidden;
+    z-index: 3;
+    transition-property: bottom, height;
+    transition-duration: ${c.TEAM_VIEW_APPEAR_TIME}ms;
+    transition-timing-function: ease-in-out;
+`;
+
+const TaskStatusWrapper = styled.div`
     display: grid;
     align-items: end;
     overflow: hidden;
     border-radius: ${c.GLOBAL_BORDER_RADIUS};
 `;
 
+const SingleTaskStatus = styled(TaskStatusWrapper)`
+    position: absolute;
+    top: 0;
+    width: 100%;
+`;
+
 const TimelineWrapper = styled.div`
     grid-column: 1 / 2;
-    grid-row: 4 / 4;
+    grid-row: timeline-start / -1;
     display: grid;
     align-items: end;
 `;
 
 const AchievementGridWrapper = styled.div`
     grid-column: 1 / 3;
-    grid-row: 1 / 5;
+    grid-row: 1 / -1;
     position: relative;
     z-index: 2;
 `;
+
+const useInfoFade = (visible: boolean, transitionProperty = "opacity") => {
+    const [state, toggle] = useTransitionState({
+        initialEntered: visible,
+        mountOnEnter: true,
+        unmountOnExit: true,
+        preEnter: true,
+        timeout: c.TEAM_VIEW_APPEAR_TIME,
+    });
+    useLayoutEffect(() => toggle(visible), [toggle, visible]);
+    return {
+        mounted: state.isMounted,
+        style: {
+            opacity:
+                state.status === "entering" || state.status === "entered"
+                    ? 1
+                    : 0,
+            transitionProperty,
+            transitionDuration: `${c.TEAM_VIEW_APPEAR_TIME}ms`,
+            transitionTimingFunction: "ease-in-out",
+        },
+    };
+};
 
 const teamViewVariant = (position: TeamViewPosition | undefined) => {
     if (position === TeamViewPosition.SINGLE || position === undefined) {
@@ -155,7 +189,12 @@ const SingleContent = ({
     media,
     audioEnabled,
 }: CommonContentProps) => {
-    const achievementY = location.sizeY - (location.sizeX / 16) * 9;
+    const taskStatus = useInfoFade(showTaskStatus, "opacity, bottom");
+    const timeline = useInfoFade(showTimeLine);
+    const achievementY = Math.max(
+        0,
+        location.sizeY - (location.sizeX / 16) * 9,
+    );
     const secondaryY =
         achievementY > 0
             ? achievementY
@@ -165,6 +204,12 @@ const SingleContent = ({
     const mountSecondary = secondary.length > 0;
     const hasAchievement = media.presented.achievement.length > 0;
     const mountAchievement = achievement.length > 0;
+    const useFooter = hasAchievement || showTimeLine;
+    const cameraBottom = useFooter ? 0 : achievementY;
+    const cameraHeight = useFooter ? secondaryY + achievementY : 2 * secondaryY;
+    const statusBottom = hasSecondary
+        ? cameraBottom + cameraHeight
+        : achievementY;
     return (
         <>
             {hasPrimary && (
@@ -176,13 +221,10 @@ const SingleContent = ({
                     />
                 </PrimaryMediaWrapper>
             )}
-            <TeamViewGrid
-                $secondaryY={secondaryY}
-                $achievementY={achievementY > 0 ? achievementY : 0}
-            >
+            <TeamViewGrid $secondaryY={secondaryY} $achievementY={achievementY}>
                 {mountAchievement && (
                     <AchievementGridWrapper>
-                        <AchievementWrapper showTimeline={showTimeLine}>
+                        <AchievementWrapper>
                             <TeamViewMedia
                                 {...media}
                                 role="achievement"
@@ -191,33 +233,52 @@ const SingleContent = ({
                         </AchievementWrapper>
                     </AchievementGridWrapper>
                 )}
-                {mountSecondary && (
-                    <SecondaryMediaWrapper
-                        withAchievement={hasAchievement || showTimeLine}
+                <SingleSideColumn>
+                    {mountSecondary && (
+                        <SingleSecondaryMedia
+                            style={{
+                                bottom: cameraBottom,
+                                height: cameraHeight,
+                            }}
+                        >
+                            <RoundedTeamMediaHolder
+                                {...media}
+                                role="secondary"
+                                audioEnabled={audioEnabled}
+                            />
+                        </SingleSecondaryMedia>
+                    )}
+                    {taskStatus.mounted && (
+                        <SingleTaskStatus
+                            data-team-view-info="task-status"
+                            style={{
+                                ...taskStatus.style,
+                                bottom: statusBottom,
+                            }}
+                        >
+                            <ContestantViewCorner
+                                teamId={teamId}
+                                isSmall={false}
+                            />
+                        </SingleTaskStatus>
+                    )}
+                </SingleSideColumn>
+                {timeline.mounted && (
+                    <TimelineWrapper
+                        data-team-view-info="timeline"
+                        style={timeline.style}
                     >
-                        <RoundedTeamMediaHolder
-                            {...media}
-                            role="secondary"
-                            audioEnabled={audioEnabled}
-                        />
-                    </SecondaryMediaWrapper>
-                )}
-                {showTaskStatus && (
-                    <TaskStatusWrapper
-                        withAchievement={hasAchievement || showTimeLine}
-                        withSecondary={hasSecondary}
-                    >
-                        <ContestantViewCorner teamId={teamId} isSmall={false} />
-                    </TaskStatusWrapper>
-                )}
-                {showTimeLine && (
-                    <TimelineWrapper>
                         <div>
                             <TimeLine teamId={teamId} />
                         </div>
                     </TimelineWrapper>
                 )}
-                {showTimeLine && <TimeLineBackground teamId={teamId} />}
+                {timeline.mounted && (
+                    <TimeLineBackground
+                        teamId={teamId}
+                        style={timeline.style}
+                    />
+                )}
             </TeamViewGrid>
         </>
     );
@@ -306,6 +367,8 @@ const PVPContent = ({
     media,
     audioEnabled,
 }: CommonContentProps) => {
+    const taskStatus = useInfoFade(showTaskStatus);
+    const timeline = useInfoFade(showTimeLine);
     const isTop = position === TeamViewPosition.PVP_TOP;
     const primaryY = location.sizeY - 0.5 * c.PVP_TABLE_ROW_HEIGHT;
     const secondaryY =
@@ -352,15 +415,23 @@ const PVPContent = ({
                         </PVPAchievementInnerWrapper>
                     </PVPAchievementWrapper>
                 )}
-                {showTimeLine && (
-                    <PVPAchievementWrapper $isTop={isTop}>
+                {timeline.mounted && (
+                    <PVPAchievementWrapper
+                        $isTop={isTop}
+                        data-team-view-info="timeline"
+                        style={timeline.style}
+                    >
                         <TimeLine teamId={teamId} isPvp={true} />
                     </PVPAchievementWrapper>
                 )}
                 <PVPTackStatusBackWrapper $isTop={isTop} />
             </PVPGrid>
-            {showTaskStatus && (
-                <PVPTaskStatusWrapper $isTop={isTop}>
+            {taskStatus.mounted && (
+                <PVPTaskStatusWrapper
+                    $isTop={isTop}
+                    data-team-view-info="task-status"
+                    style={taskStatus.style}
+                >
                     <ContestantViewLine
                         teamId={teamId}
                         isTop={isTop}
@@ -379,11 +450,25 @@ const SplitScreenGrid = styled.div<{ $secondaryY: number }>`
     grid-template-columns: 1fr ${(props) =>
             (props.$secondaryY / c.PVP_ASPECT_RATIO_HEIGHT) *
             c.PVP_ASPECT_RATIO_WIDTH}px;
-    grid-template-rows: 1fr ${(props) =>
+    grid-template-rows: 1fr [secondary-start] ${(props) =>
             props.$secondaryY / c.PVP_SECONDARY_DIVISOR}px ${(props) =>
-            props.$secondaryY / c.PVP_SECONDARY_DIVISOR}px;
+            props.$secondaryY /
+            c.PVP_SECONDARY_DIVISOR}px [secondary-end timeline-start];
     z-index: 3;
     border-radius: ${c.GLOBAL_BORDER_RADIUS};
+`;
+
+const SplitSecondaryMedia = styled.div`
+    grid-column: 2 / 3;
+    grid-row: secondary-start / secondary-end;
+    overflow: hidden;
+    z-index: 3;
+`;
+
+const SplitTaskStatus = styled(TaskStatusWrapper)<{ $withSecondary: boolean }>`
+    grid-column: 2 / 3;
+    grid-row: 1 /
+        ${(p) => (p.$withSecondary ? "secondary-start" : "timeline-start")};
 `;
 
 const SplitContent = ({
@@ -395,6 +480,7 @@ const SplitContent = ({
     media,
     audioEnabled,
 }: CommonContentProps) => {
+    const taskStatus = useInfoFade(showTaskStatus);
     const hasPrimary = (primary?.length ?? 0) > 0;
     const hasSecondary = media.presented.secondary.length > 0;
     const mountSecondary = secondary.length > 0;
@@ -413,21 +499,22 @@ const SplitContent = ({
                 $secondaryY={location.sizeY * c.SPLITSCREEN_SECONDARY_FACTOR}
             >
                 {mountSecondary && (
-                    <SecondaryMediaWrapper withAchievement={false}>
+                    <SplitSecondaryMedia>
                         <RoundedTeamMediaHolder
                             {...media}
                             role="secondary"
                             audioEnabled={audioEnabled}
                         />
-                    </SecondaryMediaWrapper>
+                    </SplitSecondaryMedia>
                 )}
-                {showTaskStatus && (
-                    <TaskStatusWrapper
-                        withAchievement={false}
-                        withSecondary={hasSecondary}
+                {taskStatus.mounted && (
+                    <SplitTaskStatus
+                        data-team-view-info="task-status"
+                        style={taskStatus.style}
+                        $withSecondary={hasSecondary}
                     >
                         <ContestantViewCorner teamId={teamId} isSmall={false} />
-                    </TaskStatusWrapper>
+                    </SplitTaskStatus>
                 )}
             </SplitScreenGrid>
         </>
@@ -528,6 +615,31 @@ export const TeamViewSingleContent: React.FC<TeamViewSingleContentProps> = ({
             {variant === "single" && <SingleContent {...props} />}
             {variant === "pvp" && <PVPContent {...props} />}
             {variant === "split" && <SplitContent {...props} />}
+            {!!props.extraComponents?.length && (
+                <div
+                    style={{
+                        position: "absolute",
+                        inset: 0,
+                        overflow: "hidden",
+                        pointerEvents: "none",
+                        zIndex: 5,
+                    }}
+                >
+                    {props.extraComponents.map(({ id, name, url, rect }) => (
+                        <div key={id} style={rectangleStyle(rect)}>
+                            <iframe
+                                title={name}
+                                {...componentFrameProps(
+                                    url,
+                                    c.BASE_URL_BACKEND,
+                                    settings.teamId,
+                                    position,
+                                )}
+                            />
+                        </div>
+                    ))}
+                </div>
+            )}
         </TeamViewContainer>
     );
 };

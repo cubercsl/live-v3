@@ -1,3 +1,4 @@
+import type { TeamViewComponent } from "../../generated/api.ts";
 export const previewGroups = {
     teamView: ["SINGLE"],
     teamPVP: ["PVP_TOP", "PVP_BOTTOM"],
@@ -56,7 +57,20 @@ export const createPreviewData = (mediaRoot: string) => {
         };
     });
     return {
-        storageKey: `teamView.preview.${mediaRoot.split("/").at(-1)}`,
+        components: [
+            {
+                id: "demo-kpm",
+                name: "KPM",
+                url: "/media/widgets/kpm/index.html",
+                layouts: Object.fromEntries(
+                    ["single", "pvp", "split"].map((layout) => [
+                        layout,
+                        { x: 3, y: 28, width: 17, height: 8 },
+                    ]),
+                ),
+            },
+        ] as TeamViewComponent[],
+        storageKey: `teamView.preview.components.${mediaRoot.split("/").at(-1)}`,
         teams,
         groups: previewGroups,
         defaults: Object.fromEntries(
@@ -75,6 +89,7 @@ export const createPreviewData = (mediaRoot: string) => {
                             showTaskStatus: true,
                             showAchievement: false,
                             showTimeLine: false,
+                            enabledComponentIds: [] as string[],
                             position,
                         },
                     },

@@ -1,14 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+    Alert,
     Box,
     Button,
     ButtonBase,
     Chip,
     Container,
+    Divider,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogContentText,
+    DialogActions,
     FormLabel,
     FormControlLabel,
     Switch,
     Grid,
+    IconButton,
     Paper,
     Stack,
     TextField,
@@ -16,6 +24,9 @@ import {
     ToggleButtonGroup,
     Typography,
 } from "@mui/material";
+import ArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import ArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import AddIcon from "@mui/icons-material/Add";
 import SingleTeamViewIcon from "@mui/icons-material/WebAsset";
 import PVPTeamViewIcon from "@mui/icons-material/Splitscreen";
 import SplitTeamViewIcon from "@mui/icons-material/GridView";
@@ -31,6 +42,7 @@ import {
     TeamMediaType,
     TeamViewPosition,
     TeamViewPositionState,
+    TeamViewComponent,
 } from "@shared/api";
 import {
     CommonTeamViewInstancesState,
@@ -39,6 +51,9 @@ import {
     useTeamViewWidgetService,
     useTeamViewWidgetUsageStats,
 } from "@admin/services/teamViewService";
+
+import { TeamViewComponentEditor } from "../TeamViewComponentEditor";
+import { useComponentCatalog } from "../../services/teamViewComponents";
 
 const POSITIONS = {
     single: [TeamViewPosition.SINGLE],
@@ -77,13 +92,21 @@ const sameState = (a: TeamViewPositionState, b: TeamViewPositionState) =>
         JSON.stringify(b.settings.mediaTypes) &&
     a.settings.showTaskStatus === b.settings.showTaskStatus &&
     a.settings.showAchievement === b.settings.showAchievement &&
-    a.settings.showTimeLine === b.settings.showTimeLine;
-const settingsSummary = (settings: ExternalTeamViewSettings) =>
+    a.settings.showTimeLine === b.settings.showTimeLine &&
+    JSON.stringify([...(a.settings.enabledComponentIds ?? [])].sort()) ===
+        JSON.stringify([...(b.settings.enabledComponentIds ?? [])].sort());
+const settingsSummary = (
+    settings: ExternalTeamViewSettings,
+    components: TeamViewComponent[],
+) =>
     [
         settings.mediaTypes?.map((media) => media ?? "empty").join(" + "),
         `Info: ${settings.showTaskStatus ? "on" : "off"}`,
         `Achievements: ${settings.showAchievement ? "on" : "off"}`,
         `Timeline: ${settings.showTimeLine ? "on" : "off"}`,
+        ...components
+            .filter((c) => settings.enabledComponentIds?.includes(c.id))
+            .map((c) => c.name),
     ].join(" · ");
 const useSessionState = <T,>(key: string, initial: () => T) => {
     const [value, setValue] = useState<T>(() => {
@@ -121,13 +144,15 @@ const PositionSummary = ({
     settings,
     studio,
     changed,
+    components,
 }: {
     team: string;
     settings: ExternalTeamViewSettings;
     studio: boolean;
     changed: boolean;
+    components: TeamViewComponent[];
 }) => {
-    const summary = settingsSummary(settings);
+    const summary = settingsSummary(settings, components);
     return (
         <Box
             role="group"
@@ -166,7 +191,16 @@ const PositionSummary = ({
     );
 };
 
+interface ComponentActions {
+    edit: (id: string) => void;
+    remove: (entry: TeamViewComponent) => void;
+    move: (id: string, neighbor: string, after: boolean) => void;
+    disabled: boolean;
+}
+
 interface PositionSettingsProps {
+    actions: ComponentActions;
+    components: TeamViewComponent[];
     settings: ExternalTeamViewSettings;
     teams: TeamInfo[];
     variant: TeamViewContentType;
@@ -174,6 +208,8 @@ interface PositionSettingsProps {
     onChange: (patch: Partial<ExternalTeamViewSettings>) => void;
 }
 const PositionSettings: React.FC<PositionSettingsProps> = ({
+    actions,
+    components,
     settings,
     teams,
     variant,
@@ -195,6 +231,40 @@ const PositionSettings: React.FC<PositionSettingsProps> = ({
         if (index === 0 && media !== null && media === next[1]) next[1] = null;
         onChange({ mediaTypes: next });
     };
+    const enabledIds = new Set<string>(settings.enabledComponentIds);
+    const visibilityRow = (
+        id: string,
+        label: string,
+        checked: boolean,
+        onClick: (visible: boolean) => void,
+        componentActions?: React.ReactNode,
+    ) => (
+        <Stack
+            key={id}
+            role="group"
+            aria-label={label}
+            direction="row"
+            alignItems="center"
+            justifyContent="space-between"
+        >
+            <FormLabel sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                {label}
+            </FormLabel>
+            <Stack direction="row" alignItems="center" flexShrink={0}>
+                {componentActions}
+                <ShowPresetButton
+                    checked={checked}
+                    disabled={pending}
+                    sx={{
+                        "&.Mui-disabled": {
+                            color: checked ? "error.main" : "primary.main",
+                        },
+                    }}
+                    onClick={onClick}
+                />
+            </Stack>
+        </Stack>
+    );
     return (
         <Stack spacing={2}>
             {["Main content", "Additional content"].map((label, index) => (
@@ -237,37 +307,96 @@ const PositionSettings: React.FC<PositionSettingsProps> = ({
                 },
             ]
                 .filter((option) => option.visible)
-                .map((option) => (
-                    <Stack
-                        key={option.key}
-                        role="group"
-                        aria-label={option.label}
-                        direction="row"
-                        alignItems="center"
-                        justifyContent="space-between"
-                    >
-                        <FormLabel>{option.label}</FormLabel>
-                        <ShowPresetButton
-                            checked={option.checked}
-                            disabled={pending}
-                            sx={{
-                                "&.Mui-disabled": {
-                                    color: option.checked
-                                        ? "error.main"
-                                        : "primary.main",
-                                },
-                            }}
-                            onClick={(value) =>
-                                onChange({ [option.key]: value })
-                            }
-                        />
-                    </Stack>
-                ))}
+                .map((option) =>
+                    visibilityRow(
+                        option.key,
+                        option.label,
+                        option.checked,
+                        (value) => onChange({ [option.key]: value }),
+                    ),
+                )}
+            {components.length > 0 && (
+                <Stack spacing={2} role="group" aria-label="Extra components">
+                    <Divider />
+                    {components.map((entry, index) =>
+                        visibilityRow(
+                            entry.id,
+                            entry.name,
+                            enabledIds.has(entry.id),
+                            (visible) => {
+                                const next = new Set(enabledIds);
+                                if (visible) next.add(entry.id);
+                                else next.delete(entry.id);
+                                onChange({ enabledComponentIds: [...next] });
+                            },
+                            <>
+                                <IconButton
+                                    size="small"
+                                    aria-label="Move up"
+                                    title="Move up"
+                                    disabled={
+                                        pending ||
+                                        actions.disabled ||
+                                        index === 0
+                                    }
+                                    onClick={() =>
+                                        actions.move(
+                                            entry.id,
+                                            components[index - 1].id,
+                                            false,
+                                        )
+                                    }
+                                >
+                                    <ArrowUpIcon fontSize="small" />
+                                </IconButton>
+                                <IconButton
+                                    size="small"
+                                    aria-label="Move down"
+                                    title="Move down"
+                                    disabled={
+                                        pending ||
+                                        actions.disabled ||
+                                        index === components.length - 1
+                                    }
+                                    onClick={() =>
+                                        actions.move(
+                                            entry.id,
+                                            components[index + 1].id,
+                                            true,
+                                        )
+                                    }
+                                >
+                                    <ArrowDownIcon fontSize="small" />
+                                </IconButton>
+                                <Button
+                                    size="small"
+                                    disabled={pending || actions.disabled}
+                                    onClick={() => actions.edit(entry.id)}
+                                >
+                                    Edit
+                                </Button>
+                                <Button
+                                    size="small"
+                                    color="error"
+                                    title="Delete from all layouts"
+                                    disabled={pending || actions.disabled}
+                                    onClick={() => actions.remove(entry)}
+                                >
+                                    Delete
+                                </Button>
+                            </>,
+                        ),
+                    )}
+                </Stack>
+            )}
         </Stack>
     );
 };
 
 interface WorkspaceProps {
+    addComponentButton: (position: TeamViewPosition) => React.ReactNode;
+    actionsFor: (position: TeamViewPosition) => ComponentActions;
+    catalog: TeamViewComponent[];
     status: CommonTeamViewInstancesState;
     setStatus: React.Dispatch<
         React.SetStateAction<CommonTeamViewInstancesState>
@@ -282,6 +411,9 @@ const TeamViewWorkspace: React.FC<WorkspaceProps> = ({
     teams,
     services,
     usageStats,
+    catalog,
+    addComponentButton,
+    actionsFor,
 }) => {
     const [selection, setSelection] = useSelection();
     const [studioState, setStudioState] = useStudio();
@@ -298,6 +430,7 @@ const TeamViewWorkspace: React.FC<WorkspaceProps> = ({
               : "split";
     const variant = selection.variant ?? initialVariant;
     if (selection.variant === null) setSelection({ ...selection, variant });
+    const components = catalog.filter((entry) => entry.layouts[variant]);
     const positions = POSITIONS[variant];
     const target = selection.positions[variant];
     const targetStatus = status[target];
@@ -682,6 +815,7 @@ const TeamViewWorkspace: React.FC<WorkspaceProps> = ({
                                                 displayed.settings.teamId,
                                             )}
                                             settings={displayed.settings}
+                                            components={components}
                                             studio={studio}
                                             changed={changed}
                                         />
@@ -789,12 +923,15 @@ const TeamViewWorkspace: React.FC<WorkspaceProps> = ({
                             Settings · {POSITION_NAMES[target]}
                         </Typography>
                         <PositionSettings
+                            actions={actionsFor(target)}
+                            components={components}
                             settings={effectiveSettings}
                             teams={teams}
                             variant={variant}
                             pending={busy}
                             onChange={(patch) => save(patch, false)}
                         />
+                        {addComponentButton(target)}
                     </Paper>
                 </Grid>
             </Grid>
@@ -803,6 +940,14 @@ const TeamViewWorkspace: React.FC<WorkspaceProps> = ({
 };
 
 const TeamView: React.FC = () => {
+    const catalog = useComponentCatalog();
+    const [deleteTarget, setDeleteTarget] = useState<TeamViewComponent | null>(
+        null,
+    );
+    const [editor, setEditor] = useState<{
+        position: TeamViewPosition;
+        id?: string;
+    } | null>(null);
     const [status, setStatus] = useState<CommonTeamViewInstancesState>({});
     const single = useTeamViewWidgetService("single", setStatus);
     const pvp = useTeamViewWidgetService("pvp", setStatus);
@@ -812,12 +957,97 @@ const TeamView: React.FC = () => {
     useEffect(() => {
         single.teams().then(setTeams);
     }, [single]);
+    const actionsFor = (position: TeamViewPosition): ComponentActions => ({
+        edit: (id) => setEditor({ position, id }),
+        remove: setDeleteTarget,
+        move: catalog.move,
+        disabled: catalog.busy,
+    });
+    const addComponentButton = (position: TeamViewPosition) => (
+        <Stack alignItems="center" mt={1}>
+            <IconButton
+                size="small"
+                color="primary"
+                aria-label="Add component"
+                title="Add component"
+                disabled={!catalog.entries || catalog.busy}
+                onClick={() => setEditor({ position })}
+            >
+                <AddIcon />
+            </IconButton>
+            {catalog.error && (
+                <Alert
+                    severity="error"
+                    action={<Button onClick={catalog.load}>Retry</Button>}
+                >
+                    {catalog.error}
+                </Alert>
+            )}
+        </Stack>
+    );
     return (
         <Container maxWidth="xl" sx={{ py: 2 }}>
+            {deleteTarget && (
+                <Dialog
+                    open
+                    aria-labelledby="delete-component-title"
+                    aria-describedby="delete-component-description"
+                    onClose={() => !catalog.busy && setDeleteTarget(null)}
+                >
+                    <DialogTitle id="delete-component-title">
+                        Delete {deleteTarget.name}?
+                    </DialogTitle>
+                    <DialogContent>
+                        <DialogContentText id="delete-component-description">
+                            This removes the component from every layout,
+                            including positions currently on air.
+                        </DialogContentText>
+                    </DialogContent>
+                    <DialogActions>
+                        <Button
+                            autoFocus
+                            disabled={catalog.busy}
+                            onClick={() => setDeleteTarget(null)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            color="error"
+                            variant="contained"
+                            disabled={catalog.busy}
+                            onClick={async () => {
+                                await catalog.remove(deleteTarget.id);
+                                setDeleteTarget(null);
+                            }}
+                        >
+                            Delete
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+            )}
+            {editor && (
+                <TeamViewComponentEditor
+                    entries={catalog.entries}
+                    initialPosition={editor.position}
+                    initialId={editor.id}
+                    positionNames={POSITION_NAMES}
+                    close={() => setEditor(null)}
+                    saved={() => {
+                        setEditor(null);
+                        void catalog.load();
+                    }}
+                />
+            )}
             {Object.keys(status).length !== 7 || teams === undefined ? (
-                <Box>Loading team views…</Box>
+                <Paper variant="outlined" sx={{ p: 2 }}>
+                    <Box>Loading team views…</Box>
+                    {addComponentButton(TeamViewPosition.SINGLE)}
+                </Paper>
             ) : (
                 <TeamViewWorkspace
+                    catalog={catalog.entries ?? []}
+                    addComponentButton={addComponentButton}
+                    actionsFor={actionsFor}
                     status={status}
                     setStatus={setStatus}
                     teams={teams}

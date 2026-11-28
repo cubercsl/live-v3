@@ -363,3 +363,74 @@ test("Studio rejects malformed state maps before changing any position", async (
     ).toBe(400);
     expect(await (await request.get(root + "/")).json()).toEqual(before);
 });
+
+test("validates and persists the extra component catalog independently of presets", async ({
+    request,
+    backend,
+}) => {
+    const catalog = backend.url + "/api/admin/teamViewComponents";
+    const rect = { x: 3, y: 28, width: 17, height: 8 };
+    const card = {
+        id: "kpm",
+        name: "KPM",
+        url: "/media/widgets/kpm/index.html",
+        layouts: { single: rect },
+    };
+    expect(await (await request.get(catalog)).json()).toEqual([]);
+    expect((await request.post(catalog, { data: [card] })).status()).toBe(200);
+    for (const data of [
+        [card, card],
+        [{ ...card, url: "javascript:void(0)" }],
+        [{ ...card, layouts: { single: { ...rect, x: 97 } } }],
+    ]) {
+        expect((await request.post(catalog, { data })).status()).toBe(400);
+        expect(await (await request.get(catalog)).json()).toEqual([card]);
+    }
+    const position = backend.url + "/api/admin/teamView/SINGLE";
+    expect(
+        (
+            await request.post(position, {
+                data: { ...settings("57"), enabledComponentIds: ["kpm"] },
+            })
+        ).status(),
+    ).toBe(200);
+    await backend.restart();
+    expect(await (await request.get(catalog)).json()).toEqual([card]);
+    const states = await (
+        await request.get(backend.url + "/api/admin/teamView/")
+    ).json();
+    expect(states.SINGLE.settings.enabledComponentIds).toEqual(["kpm"]);
+    const other = { ...card, id: "second" };
+    expect(
+        (await request.post(catalog, { data: [card, other] })).status(),
+    ).toBe(200);
+    const third = { ...card, id: "third" };
+    expect(
+        (await request.post(catalog + "/add", { data: third })).status(),
+    ).toBe(200);
+    expect(
+        (
+            await request.put(catalog + "/third/before", {
+                data: { neighborId: "second" },
+            })
+        ).status(),
+    ).toBe(200);
+    expect(
+        (await (await request.get(catalog)).json()).map((entry) => entry.id),
+    ).toEqual(["kpm", "third", "second"]);
+    expect(
+        (
+            await request.put(catalog + "/third", {
+                data: { ...third, name: "Edited" },
+            })
+        ).status(),
+    ).toBe(200);
+    expect((await request.delete(catalog + "/third")).status()).toBe(200);
+    expect(
+        (await request.put(catalog + "/third", { data: third })).status(),
+    ).toBe(400);
+    expect((await request.delete(catalog + "/kpm")).status()).toBe(200);
+    expect(await (await request.get(catalog)).json()).toEqual([other]);
+    await backend.restart();
+    expect(await (await request.get(catalog)).json()).toEqual([other]);
+});

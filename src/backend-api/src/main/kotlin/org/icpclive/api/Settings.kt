@@ -53,6 +53,7 @@ data class ExternalTeamViewSettings(
     val showAchievement: Boolean = false,
     val showTimeLine: Boolean = false,
     val position: TeamViewPosition = TeamViewPosition.SINGLE,
+    val enabledComponentIds: Set<String> = emptySet(),
 ) : ObjectSettings
 
 @Serializable
@@ -70,6 +71,7 @@ data class OverlayTeamViewSettings(
     val achievement: List<MediaType>,
     val showTimeLine: Boolean,
     val position: TeamViewPosition,
+    val extraComponents: List<PlacedTeamViewComponent> = emptyList(),
 ) : ObjectSettings
 
 @Serializable
