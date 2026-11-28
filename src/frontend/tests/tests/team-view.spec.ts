@@ -1070,13 +1070,21 @@ for (const [width, height] of [
         const distance = footer > 0 ? footer : initial.height / 2;
         const timeline = page.locator('[data-team-view-info="timeline"]');
         const midpoints = async () => {
-            const box = await cameraRegion.boundingBox();
+            const { cameraTop, statusBottom } = await cameraRegion.evaluate(
+                (camera) => ({
+                    cameraTop: camera.getBoundingClientRect().top,
+                    statusBottom: document
+                        .querySelector('[data-team-view-info="task-status"]')
+                        .getBoundingClientRect().bottom,
+                }),
+            );
             const opacity = await timeline.evaluateAll((nodes) =>
                 nodes.length ? Number(getComputedStyle(nodes[0]).opacity) : 0,
             );
             return (
-                box.y > initial.y + 1 &&
-                box.y < initial.y + distance - 1 &&
+                cameraTop > initial.y + 1 &&
+                cameraTop < initial.y + distance - 1 &&
+                Math.abs(statusBottom - cameraTop) < 1 &&
                 opacity > 0 &&
                 opacity < 1
             );
