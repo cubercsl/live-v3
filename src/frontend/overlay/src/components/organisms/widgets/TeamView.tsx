@@ -53,7 +53,8 @@ const TeamViewContainer = styled.div.attrs({
 })<{ show: boolean; animation?: Keyframes; animationStyle: string }>`
     width: 100%;
     height: 100%;
-    display: ${(props) => (props.show ? "flex" : "none")};
+    display: flex;
+    visibility: ${(props) => (props.show ? "visible" : "hidden")};
     flex-direction: column;
     justify-content: start;
     align-items: flex-end;
