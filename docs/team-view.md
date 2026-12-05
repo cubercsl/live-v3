@@ -34,7 +34,7 @@ Apply locks the affected layout's editor, visibility switches, Studio toggle, an
 
 ## Media loading and transitions
 
-Switching teams preloads the new team and fades the whole position. Returning to the displayed team cancels its pending replacement.
+On first Show, the position stays in layout while hidden so embedded SVG achievement cards can load. It becomes visible after the selected media are ready. Switching teams preloads the new team and fades the whole position. Returning to the displayed team cancels its pending replacement.
 
 For the same team, changed main, additional, and achievement media preload while the current output continues playing. Changed media within one position wait for each other, then crossfade together using `TEAM_VIEW_APPEAR_TIME`. Only changed regions fade. Unchanged players retain their DOM instances, connections, and playback progress. Swapping main and additional media prepares a replacement for each region.
 

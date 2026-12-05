@@ -892,6 +892,32 @@ const holdImages = async (page: Page, app: App) => {
     };
 };
 
+test("first Show preloads an SVG object achievement before revealing the team", async ({
+    page,
+    app,
+}) => {
+    const held = await holdImages(page, app);
+    const card = { ...held.media("achievement"), type: "Object" };
+    await page.goto(app.url + "/overlay?noStatus");
+    await expect.poll(() => Boolean(app.overlaySocket)).toBe(true);
+    showWidget(app, widget("A", camera, { achievement: [card] }));
+
+    const container = page.locator('[data-teamid="A"]');
+    await expect(container.locator("object")).toBeAttached();
+    await expect(container).toBeHidden();
+    await held.release("achievement");
+    await expect(container).toBeVisible();
+    await expect(container).toHaveCSS("opacity", "1");
+    await expect
+        .poll(() =>
+            container.locator("object").evaluate(
+                (object: HTMLObjectElement) =>
+                    object.contentDocument?.documentElement.localName,
+            ),
+        )
+        .toBe("svg");
+});
+
 for (const [position, location] of [
     ["SINGLE", "teamViewSingle"],
     ["PVP_TOP", "teamViewPvpTop"],
