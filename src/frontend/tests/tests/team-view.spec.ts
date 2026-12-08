@@ -912,10 +912,12 @@ test("first Show preloads an SVG object achievement before revealing the team", 
     await expect(container).toHaveCSS("opacity", "1");
     await expect
         .poll(() =>
-            container.locator("object").evaluate(
-                (object: HTMLObjectElement) =>
-                    object.contentDocument?.documentElement.localName,
-            ),
+            container
+                .locator("object")
+                .evaluate(
+                    (object: HTMLObjectElement) =>
+                        object.contentDocument?.documentElement.localName,
+                ),
         )
         .toBe("svg");
 });
